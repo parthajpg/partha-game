@@ -1,8 +1,7 @@
-<p align="center">
-  <a href="https://aegis.mnimiy.com"><img src="docs/media/banner.svg" width="100%" alt="AEGIS. Fly, fight and destroy."></a>
-</p>
+# IRUMBUU
 
-<h3 align="center">A destructible city and a pair of rocket boots.</h3>
+<h3 align="center">A destructible city, real-time multiplayer, and a pair of rocket boots.</h3>
+<p align="center"><em>Built on <a href="https://github.com/Mnilax/aegis">AEGIS</a> by <a href="https://x.com/mnilax">Mnilax</a>.</em></p>
 
 <p align="center">
   <a href="src/main.js"><img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-182439?style=flat-square&amp;logo=javascript&amp;logoColor=F7DF1E"></a>
@@ -131,6 +130,43 @@ Here `u` is elapsed time divided by the roll duration, clamped to [0, 1]. The ro
 Run `npm test` for simulation checks and `npm run test:browser` for browser tests. See [the engine guide](docs/ENGINE.md) for browser setup and [the model library](models/) for editable scenes and game exports.
 
 [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md) · [Hosting](docs/ENGINE.md#hosting)
+
+## Multiplayer & hosting
+
+AEGIS includes a private real-time multiplayer mode (2–6 players per room) using a zero-dependency Node.js WebSocket server (`server/ws.mjs`, `server/rooms.mjs`) and Three.js remote-pilot interpolation (`src/mp/client.js`, `src/mp/remote-players.js`, `src/mp/lobby.js`).
+
+### Local development
+
+```sh
+npm run build
+npm start
+```
+
+Open two browser windows to `http://127.0.0.1:4173/`. Click **Multiplayer**, enter your pilot name, **Create Room** in one window to get a 5-character room code, and **Join Room** with that code in the other window. Run `node test/multiplayer.mjs` to execute the automated protocol and two-browser Playwright tests.
+
+### LAN multiplayer
+
+When `npm start` runs with the default `HOST=0.0.0.0`, the server prints your machine's LAN URL (e.g., `LAN http://192.168.x.x:4173/`). Friends on the same Wi-Fi/LAN can open that URL in their browser and join using your room code. Allow inbound TCP traffic on port `4173` (or your configured `PORT`) in your OS firewall if needed.
+
+### Online deployment & environment variables
+
+The server (`scripts/serve.mjs`) is configured via environment variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `4173` | HTTP & WebSocket listen port (set automatically by most cloud hosts) |
+| `HOST` | `0.0.0.0` | Bind address |
+| `WS_PATH` | `/ws` | WebSocket upgrade path |
+| `MAX_PLAYERS_PER_ROOM` | `6` | Maximum pilots per room (2–6) |
+
+The client connects to `/ws` on the same origin over `ws://` or `wss://` automatically (or `?ws=wss://your-server.example/ws` if hosted separately from the static HTML). A `/health` endpoint returns `{ "ok": true, "rooms": <count> }`.
+
+**How friends join online:** Open the deployed `https://...` URL, pick a suit in the hangar, click **Multiplayer**, enter a pilot name, and **Join Room** with the host's 5-character room code.
+
+**Free / low-cost hosting options & limitations:**
+- **Render (Blueprint via `render.yaml`, Free tier)**: Push this repo to GitHub (`partha-game`), connect it in Render as a **Blueprint** or **Web Service** (uses `render.yaml` automatically: builds with `npm ci --ignore-scripts --include=dev && npm run build`, starts with `npm start`, healthcheck `/health`).
+- **Railway / Fly.io (via `Dockerfile`)**: Deploy directly from the included `Dockerfile`.
+- **Limitations:** Free tiers typically spin down after ~15 minutes of inactivity (causing a 20–50s cold start on the first connection), use ephemeral in-memory rooms (active rooms reset on server restart or redeploy), and run in a single region (higher ping for distant friends). Static-only hosts like GitHub Pages or Cloudflare Pages cannot run the Node.js WebSocket server directly unless paired with a separate WebSocket host via `?ws=wss://...`.
 
 ## Credits
 

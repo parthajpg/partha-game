@@ -38,6 +38,9 @@ const up=new V(0,1,0),down=new V(0,-1,0)
 const canvas=by('game')
 import {suits} from './suits.js'
 import {pilotActions} from './pilot-actions.js'
+import {createMultiplayerClient} from './mp/client.js'
+import {createRemotePlayers,packLocalState} from './mp/remote-players.js'
+import {createLobbyUI} from './mp/lobby.js'
 async function launch(){
  const model=readOptions()
  const [view]=await Promise.all([makeView(canvas,model.video),prepare19()])
@@ -197,6 +200,7 @@ async function launch(){
    if(!init){sound.init();sound.click();poseFlash=1}
    suit=(n+suits.length)%suits.length;kit=suits[suit]
    hero.setSuit(suit);bay.select(suit);fx.tint(suit?kit.color:null,kit);sound.suit(suit)
+   mpClient?.setSuit(suit)
    if(by('boostStat')){
      by('boostStat').textContent=Math.round(kit.boost*3.6)
      by('forceStat').textContent=kit.damage.toFixed(2)
@@ -275,7 +279,7 @@ async function launch(){
    hurt:(n,d)=>actions.hurt(n,d),crater:(p,r,d)=>breakAt(p,r,d,true,'invasion'),
    touchdown:(p,d)=>{city.roadCut(p,5.6);city.damage(p,5.4,d);alarm(p,36)},
    boom:(p,n,s)=>debris.hit(p,n,s),cue:name=>sound.combat(name)})
- function breakAt(p,r,d,continuous=false,source='',contact=null){
+ function applyWorldDamage(p,r,d,continuous=false,source='',contact=null){
    alarm(p,27+r)
    const extra=(source==='carrier'?0:carrier.damage(p,r,d))+
      (source==='invasion'||!invasion.active?0:invasion.damage(p,r,d,contact))+
@@ -284,6 +288,18 @@ async function launch(){
    const surface=(objects>0&&r<8&&p.y>.08)?0:land.damage(p,r)
    const n=blocks.damage(p,r,d,null,continuous)+objects+surface
    if(n){hitCount+=n;view.shadow()}
+   return {n,extra}
+ }
+ function breakAt(p,r,d,continuous=false,source='',contact=null){
+   const {n,extra}=applyWorldDamage(p,r,d,continuous,source,contact)
+   if(mpActive&&n>0){
+     mpClient.sendDamage({
+       p:[Math.round(p.x*1000)/1000,Math.round(p.y*1000)/1000,Math.round(p.z*1000)/1000],
+       r:Math.round(r*100)/100,
+       d:d?[Math.round(d.x*1000)/1000,Math.round(d.y*1000)/1000,Math.round(d.z*1000)/1000]:[0,-1,0],
+       c:continuous?1:0
+     })
+   }
    return n+extra
  }
  function clearMotion(){
@@ -408,6 +424,12 @@ async function launch(){
    sound.update(false,0,0,false)
  }
  function menu(){
+   if(mpActive){
+     mpActive=false
+     remotePlayers.clear()
+     mpClient.leaveRoom()
+     mpLobby?.renderRoom(null,null)
+   }
    if(pier.riding)leaveRide()
    clearKeys();course.clear();actions.clear();reset(false)
    mode='home';document.body.dataset.mode=mode
@@ -545,6 +567,7 @@ async function launch(){
  addEventListener('keydown',e=>{
    let k=e.code
    if(options.visible){if(k==='Escape'){e.preventDefault();options.close()}return}
+   if(by('mpModal')?.open)return
    if(k==='Comma'&&!stats.open&&!by('guide').open&&!e.repeat&&!e.ctrlKey&&!e.metaKey){
      e.preventDefault();options.open();return
    }
@@ -1232,6 +1255,67 @@ async function launch(){
  }
  const meter=by('meter19')
  let msTotal=0,frames=0
+ let mpActive=false
+ const remotePlayers=createRemotePlayers({scene,container:by('mpTags')})
+ let mpLobby=null
+ const mpClient=createMultiplayerClient({
+   onRoomUpdate(room,selfId){
+     mpLobby?.renderRoom(room,selfId)
+     if(mpActive&&room?.players)remotePlayers.syncRoster(room.players,selfId)
+   },
+   onRoomLeft(){
+     mpActive=false
+     remotePlayers.clear()
+     mpLobby?.renderRoom(null,null)
+   },
+   onGameStart(msg){
+     mpLobby?.onGameStart(msg)
+   },
+   onRemoteState(msg){
+     if(mpActive)remotePlayers.pushState(msg.id,msg.name,msg.state)
+   },
+   onRemoteDamage(dmg){
+     if(!mpActive||!dmg||!Array.isArray(dmg.p))return
+     const p=new V(dmg.p[0],dmg.p[1],dmg.p[2])
+     const d=Array.isArray(dmg.d)?new V(dmg.d[0],dmg.d[1],dmg.d[2]):new V(0,-1,0)
+     const {n}=applyWorldDamage(p,dmg.r,d,!!dmg.c,'remote')
+     if(n>0)debris.hit(p,up,.9)
+   },
+   onPlayerLeft(id){
+     remotePlayers.removePlayer(id)
+   },
+   onError(message){
+     mpLobby?.showError(message)
+   },
+   onDisconnect(wasConnected){
+     if(mpActive){
+       mpActive=false
+       remotePlayers.clear()
+       notify('Disconnected from multiplayer server',3)
+     }
+     mpLobby?.renderRoom(null,null)
+     if(wasConnected)mpLobby?.showError('Disconnected from multiplayer server.')
+   }
+ })
+ mpLobby=createLobbyUI({
+   client:mpClient,
+   getSuit:()=>suit,
+   onStartMatch({spawnIndex=0}={}){
+     mpActive=true
+     remotePlayers.clear()
+     if(mpClient.room?.players)remotePlayers.syncRoster(mpClient.room.players,mpClient.selfId)
+     play(false,true,false,false,false)
+     const col=(spawnIndex%3)-1,row=Math.floor(spawnIndex/3)
+     pos.x+=col*3
+     pos.z+=row*3.2
+     notify('Multiplayer · Room '+mpClient.room?.code,2.5)
+   },
+   onLeaveMatch(){
+     mpActive=false
+     remotePlayers.clear()
+     if(mode==='play'||mode==='pause')menu()
+   }
+ })
  meter.hidden=new URLSearchParams(location.search).get('fps')!=='1'&&!model.video.meter
  let recovery=0,lastVideo=''
  function graphics(v){
@@ -1342,11 +1426,21 @@ async function launch(){
      pose(dt);cameraFrame(dt)
      if(mode==='play'){
        actions.render(dt,yaw);if(!actions.dead)activateRift(dt);shoot();gear.draw();course.update(dt,eye(),camera,notify,sound.click);hud(dt);rideInfo()
+       if(mpActive){
+         mpClient.sendState(packLocalState({
+           pos,vel,yaw,pitch,turn,bank,suit,flying,landed,boost,sprint,
+           land:Math.max(landing,preload*.36*8),diving,wingCarry,strafe,braking,
+           drift:aero.drift,roll:aero.roll,flip:aero.flip,
+           action:actions.state.action,actionPhase:actions.state.phase,
+           hand:winding?hand%2:Math.max(0,hand-1)%2,aim,fire
+         }))
+       }
      }else{
        view.showcase(bay.scene)
        if(!stepping)requestAnimationFrame(frame)
        return
      }
+     if(mpActive)remotePlayers.update(dt,time,camera,mode==='play')
      fx.update(dt,camera,boost)
      if(flying&&pos.y<10&&vel.lengthSq()>34*34&&time-lastGust>.18){
        crowd.alarm(pos,14);pier.alarm(pos,14);lastGust=time

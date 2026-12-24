@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: irumbuu
+    runtime: node
+    plan: free
+    buildCommand: npm ci --ignore-scripts --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: WS_PATH
+        value: /ws
+      - key: MAX_PLAYERS_PER_ROOM
+        value: "6"
