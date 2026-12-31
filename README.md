@@ -164,6 +164,7 @@ The client connects to `/ws` on the same origin over `ws://` or `wss://` automat
 **How friends join online:** Open the deployed `https://...` URL, pick a suit in the hangar, click **Multiplayer**, enter a pilot name, and **Join Room** with the host's 5-character room code.
 
 **Free / low-cost hosting options & limitations:**
+- **Vercel (Frontend via `vercel.json`)**: Import `parthajpg/partha-game` in Vercel — `vercel.json` builds `vercel-public/index.html` and `/lab` automatically. Because Vercel does not host persistent in-memory WebSocket servers, single-player works out of the box, and for multiplayer you pair it with a WebSocket host (Render/Railway/Fly.io) via `?ws=wss://your-ws-host.onrender.com/ws`.
 - **Render (Blueprint via `render.yaml`, Free tier)**: Push this repo to GitHub (`partha-game`), connect it in Render as a **Blueprint** or **Web Service** (uses `render.yaml` automatically: builds with `npm ci --ignore-scripts --include=dev && npm run build`, starts with `npm start`, healthcheck `/health`).
 - **Railway / Fly.io (via `Dockerfile`)**: Deploy directly from the included `Dockerfile`.
 - **Limitations:** Free tiers typically spin down after ~15 minutes of inactivity (causing a 20–50s cold start on the first connection), use ephemeral in-memory rooms (active rooms reset on server restart or redeploy), and run in a single region (higher ping for distant friends). Static-only hosts like GitHub Pages or Cloudflare Pages cannot run the Node.js WebSocket server directly unless paired with a separate WebSocket host via `?ws=wss://...`.

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm ci --ignore-scripts --include=dev && node scripts/vercel-build.mjs",
+  "outputDirectory": "vercel-public",
+  "rewrites": [
+    { "source": "/lab", "destination": "/lab.html" }
+  ]
+}
